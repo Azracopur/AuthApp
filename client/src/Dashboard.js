@@ -2,11 +2,11 @@ import React, { useState } from "react";
 
 function Dashboard() {
   const [protectedData, setProtectedData] = useState("");
-  const [notification, setNotification] = useState(""); 
+  const [notification, setNotification] = useState("");
 
   const apiRequest = async (url, options = {}) => {
     try {
-      const accessToken = localStorage.getItem("accessToken");
+      let accessToken = localStorage.getItem("accessToken");
       options.headers = {
         ...options.headers,
         Authorization: `Bearer ${accessToken}`,
@@ -15,6 +15,7 @@ function Dashboard() {
 
       let res = await fetch(url, options);
 
+      // Access token süresi dolmuşsa refresh token ile yenile
       if (res.status === 401) {
         const refreshToken = localStorage.getItem("refreshToken");
         if (!refreshToken) throw new Error("Refresh token yok!");
@@ -25,17 +26,25 @@ function Dashboard() {
           body: JSON.stringify({ token: refreshToken }),
         });
 
-        if (!refreshRes.ok) throw new Error("Refresh token geçersiz!");
+        if (!refreshRes.ok) {
+          // Refresh token geçersizse oturumu sonlandır
+          localStorage.removeItem("accessToken");
+          localStorage.removeItem("refreshToken");
+          alert("Oturum süreniz doldu. Lütfen tekrar giriş yapın.");
+          window.location.href = "/login";
+          return { error: "Oturum süresi doldu" };
+        }
+
         const refreshData = await refreshRes.json();
 
-        
+        // Yeni access ve refresh token'ları sakla
         localStorage.setItem("accessToken", refreshData.accessToken);
+        localStorage.setItem("refreshToken", refreshData.refreshToken);
 
-        setNotification("Access Token yenilendi ✅");
-
-        
+        setNotification("Access ve Refresh Token yenilendi ✅");
         setTimeout(() => setNotification(""), 3000);
 
+        // Yeni access token ile isteği tekrar gönder
         options.headers.Authorization = `Bearer ${refreshData.accessToken}`;
         res = await fetch(url, options);
       }
@@ -49,7 +58,7 @@ function Dashboard() {
   };
 
   const getProtectedData = async () => {
-    setProtectedData(""); 
+    setProtectedData("");
     const data = await apiRequest("http://localhost:5000/protected-data");
     if (data.error) {
       setProtectedData("Veri alınamadı: " + data.error);
@@ -65,7 +74,6 @@ function Dashboard() {
 
       <button onClick={getProtectedData}>Veriyi Getir</button>
 
-      
       {notification && (
         <div style={{ marginTop: "20px", color: "green", fontWeight: "bold" }}>
           {notification}
